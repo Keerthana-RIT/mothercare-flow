@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOTHERCARE FLOW — Antenatal Appointment &amp; Hospital Capacity System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    #osm-map { height: 390px; width: 100%; border-radius: 0.75rem; z-index: 1; }
+    .chat-scroll::-webkit-scrollbar { width: 5px; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Sticky Red Emergency 108 Banner -->
+  <div id="emergency-banner" class="sticky top-0 z-50 bg-red-700 text-white text-xs sm:text-sm font-semibold py-2 px-4 text-center shadow">
+    EMERGENCY SAFEGUARD: Bleeding, severe pain, or reduced fetal movement? Call <a href="tel:108" class="underline font-bold">108</a> or visit the nearest hospital immediately. Do NOT wait for a routine appointment slot.
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 px-4 sm:px-8 py-3.5 sticky top-9 z-40 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="navigateTo('home')">
+        <div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center font-bold text-lg shadow-sm">M</div>
+        <div>
+          <h1 class="text-lg font-bold text-teal-800 leading-tight">MOTHERCARE FLOW</h1>
+          <p id="header-subtitle" class="text-[11px] text-slate-500">Location-Based Antenatal Appointment &amp; Govt Hospital Capacity System</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <button onclick="navigateTo('home')" id="nav-home" class="text-sm font-medium text-teal-700 hover:bg-teal-50 px-3 py-1.5 rounded-lg">Home</button>
+        <button onclick="navigateTo('map')" id="nav-map" class="text-sm font-medium text-slate-600 hover:bg-slate-100 px-3 py-1.5 rounded-lg">Find Hospital Map</button>
+        <button onclick="openDashboardOrLogin()" id="nav-dashboard" class="hidden text-sm font-medium text-slate-600 hover:bg-slate-100 px-3 py-1.5 rounded-lg">Dashboard</button>
+
+        <!-- Language Switcher -->
+        <select id="lang-select" onchange="changeLanguage(this.value)" class="border border-slate-200 bg-slate-50 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-700 outline-none">
+          <option value="en">EN</option>
+          <option value="ta">தமிழ்</option>
+          <option value="hi">हिंदी</option>
+        </select>
+
+        <!-- Auth Controls -->
+        <div id="auth-area" class="flex items-center gap-2"></div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 space-y-6">
+
+    <!-- ==================== 1. HOME / LANDING VIEW ==================== -->
+    <section id="view-home" class="space-y-8">
+      <div class="bg-gradient-to-br from-teal-800 via-teal-700 to-slate-800 text-white rounded-2xl p-6 sm:p-10 shadow-md">
+        <span id="hero-badge" class="inline-block bg-white/15 border border-white/25 text-xs font-semibold px-3 py-1 rounded-full mb-4">Tamil Nadu Public Maternal Health Prototype</span>
+        <h2 id="hero-title" class="text-2xl sm:text-4xl font-extrabold leading-tight max-w-3xl">Predictable Antenatal Checkups Across Government Hospitals</h2>
+        <p id="hero-desc" class="text-teal-50 text-sm sm:text-base mt-3 max-w-2xl leading-relaxed">
+          Check your regular government hospital first. When daily online capacity is full, discover nearby participating PHCs, CHCs, and District Hospitals with open antenatal slots—without automatic transfers.
+        </p>
+        <div class="flex flex-wrap gap-3 mt-6">
+          <button onclick="openLoginModal('PATIENT')" id="cta-book" class="bg-white text-teal-800 hover:bg-teal-50 font-bold text-sm px-5 py-2.5 rounded-xl shadow-sm transition">
+            Book Appointment (Patient)
+          </button>
+          <button onclick="navigateTo('map')" id="cta-map" class="bg-teal-600/80 hover:bg-teal-600 border border-white/30 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition">
+            Find Nearby Hospital
+          </button>
+          <button onclick="openLoginModal('STAFF')" id="cta-staff" class="bg-slate-900/60 hover:bg-slate-900 border border-white/20 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition">
+            Staff Login
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Hospital Summary Cards -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="home-cards-title" class="text-lg font-bold text-slate-900">Participating Chennai Government Hospitals (Live Capacity)</h3>
+            <p class="text-xs text-slate-500">Click any card to view on the interactive map or proceed to booking.</p>
+          </div>
+          <span class="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">Live Prototype State</span>
+        </div>
+        <div id="home-hospital-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+
+      <!-- System Highlights -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+          <h4 class="font-bold text-sm text-teal-800 mb-1">Capacity-Capped Slots</h4>
+          <p class="text-xs text-slate-600">Online booking is capped to prevent overcrowding, while offline walk-in buffers remain protected for mothers without smartphones.</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+          <h4 class="font-bold text-sm text-teal-800 mb-1">Clinician-Only HRP Flag</h4>
+          <p class="text-xs text-slate-600">Zero AI diagnosis. High-Risk Pregnancy (HRP) priority flags are updated exclusively by authorized clinicians with mandatory notes.</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+          <h4 class="font-bold text-sm text-teal-800 mb-1">Full System Audit Log</h4>
+          <p class="text-xs text-slate-600">Every login, slot booking, capacity cap adjustment, and clinician risk flag change is automatically recorded with a timestamp.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. INTERACTIVE MAP VIEW ==================== -->
+    <section id="view-map" class="hidden space-y-5">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="map-title" class="text-lg font-bold text-slate-900">Participating Government Hospitals Map (Chennai)</h2>
+            <p class="text-xs text-slate-500">View live ANC slot availability, select a hospital for booking, or open turn-by-turn directions in Google Maps.</p>
+          </div>
+          <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
+            <button id="btn-osm-toggle" onclick="setMapMode('osm')" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-teal-700 text-white">OpenStreetMap View</button>
+            <button id="btn-gmap-toggle" onclick="setMapMode('google')" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200">Google Maps View</button>
+          </div>
+        </div>
+
+        <!-- Map Containers -->
+        <div id="osm-container">
+          <div id="osm-map" class="border border-slate-200"></div>
+        </div>
+        <div id="gmap-container" class="hidden">
+          <iframe
+            title="Chennai Government Hospitals Google Map"
+            src="https://maps.google.com/maps?q=Poonamallee%20Avadi%20Ambattur%20Porur%20Chennai%20Government%20Hospital&t=&z=12&ie=UTF8&iwloc=&output=embed"
+            class="w-full h-[390px] rounded-xl border border-slate-200"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+          ></iframe>
+        </div>
+
+        <!-- Quick Hospital Selector Cards below Map -->
+        <div id="map-hospital-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. PATIENT DASHBOARD ==================== -->
+    <section id="view-patient" class="hidden space-y-6">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-teal-700">Patient Portal</span>
+          <h2 class="text-lg font-bold text-slate-900">Lakshmi Priya <span class="text-xs font-normal text-slate-500">(RCH ID: RCH-TN-1042)</span></h2>
+          <p class="text-xs text-slate-600">Regular Hospital: <strong>GH Hospital A (Poonamallee PHC)</strong></p>
+        </div>
+        <div class="text-right">
+          <span id="patient-flag-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold"></span>
+          <p class="text-[11px] text-slate-500 mt-1">Read-only • Assigned by Clinician</p>
+        </div>
+      </div>
+
+      <!-- Booking Form -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="patient-book-title" class="text-base font-bold text-slate-900">Book Antenatal (ANC) Appointment</h3>
+          <button onclick="navigateTo('map')" class="text-xs text-teal-700 font-semibold hover:underline">View Hospitals on Map &rarr;</button>
+        </div>
+        <div id="booking-feedback" class="hidden p-3 rounded-lg text-sm font-medium"></div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Select Participating Government Hospital</label>
+            <select id="book-hospital" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Preferred Clinic Date</label>
+            <input id="book-date" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
+          </div>
+          <button onclick="confirmBooking()" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm px-4 py-2.5 rounded-lg shadow-sm transition">
+            Confirm &amp; Generate Ticket
+          </button>
+        </div>
+        <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+          <strong>Continuity Reminder:</strong> When booking an alternate government hospital due to capacity limits, please carry your physical MCP (Mother and Child Protection) card and previous scan reports.
+        </p>
+      </div>
+
+      <!-- Booked Tickets -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+        <h3 class="text-base font-bold text-slate-900">My Booked Appointment Tickets</h3>
+        <div id="patient-tickets" class="space-y-2.5 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. HOSPITAL ADMIN DASHBOARD ==================== -->
+    <section id="view-admin" class="hidden space-y-6">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-teal-700">Hospital Admin Console</span>
+          <h2 class="text-lg font-bold text-slate-900">Daily Online Capacity Cap Management</h2>
+          <p class="text-xs text-slate-500">Update each hospital's daily online cap. Cannot lower capacity below already booked slots.</p>
+        </div>
+        <div id="admin-feedback" class="hidden p-3 rounded-lg text-sm font-medium"></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b text-slate-600 text-xs uppercase">
+                <th class="p-3">Government Hospital</th>
+                <th class="p-3">Type</th>
+                <th class="p-3">Booked</th>
+                <th class="p-3">Available</th>
+                <th class="p-3">Online Cap</th>
+                <th class="p-3">Update Cap</th>
+              </tr>
+            </thead>
+            <tbody id="admin-cap-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. CLINICIAN DASHBOARD ==================== -->
+    <section id="view-clinician" class="hidden space-y-6">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-teal-700">Clinician Workspace</span>
+          <h2 class="text-lg font-bold text-slate-900">Authorized Risk Flag Management (Zero AI Diagnosis)</h2>
+          <p class="text-xs text-slate-500">Only authenticated <strong>CLINICIAN</strong> accounts can toggle a patient's flag. A clinical note is mandatory for every change.</p>
+        </div>
+
+        <div id="clinician-warning" class="hidden p-3 rounded-lg text-sm font-medium bg-red-50 border border-red-200 text-red-800"></div>
+        <div id="clinician-success" class="hidden p-3 rounded-lg text-sm font-medium bg-emerald-50 border border-emerald-200 text-emerald-800"></div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="font-bold text-sm text-slate-900">Lakshmi Priya <span class="text-xs font-normal text-slate-500">(RCH-TN-1042)</span></p>
+              <p class="text-xs text-slate-600">Current Flag: <strong id="clinician-current-flag">STANDARD</strong></p>
+              <p id="clinician-last-note" class="text-[11px] text-slate-500 mt-0.5"></p>
+            </div>
+            <span id="clinician-flag-pill" class="px-3 py-1 rounded-full text-xs font-bold"></span>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Mandatory Clinical Note *</label>
+            <textarea id="clinical-note-input" rows="2" placeholder="Enter clinical justification (e.g., BP 145/95 on two consecutive ANC visits)..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></textarea>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="togglePatientRiskFlag()" id="btn-toggle-flag" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">
+              Toggle Risk Flag (STANDARD &harr; HIGH-RISK)
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. SYSTEM AUDIT LOG (Staff Only) ==================== -->
+    <section id="view-audit" class="hidden bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">System Audit Log</h3>
+        <span class="text-[11px] text-slate-500">Logins &bull; Bookings &bull; Capacity Changes &bull; Risk Flag Updates</span>
+      </div>
+      <div id="audit-log-list" class="space-y-2 text-xs max-h-60 overflow-y-auto chat-scroll"></div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-6 text-center text-xs text-slate-500 mt-8">
+    MOTHERCARE FLOW — Academic Engineering Prototype (Seeded Chennai Government Hospital Data). Not a live government portal.
+  </footer>
+
+  <!-- ==================== LOGIN MODAL ==================== -->
+  <div id="login-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b pb-3">
+        <div>
+          <h3 class="text-lg font-bold text-teal-800">Role-Based Login</h3>
+          <p class="text-xs text-slate-500">Sign in to access protected dashboards.</p>
+        </div>
+        <button onclick="closeLoginModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl leading-none">&times;</button>
+      </div>
+
+      <div id="login-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs p-2.5 rounded-lg font-medium"></div>
+
+      <form onsubmit="handleLoginSubmit(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+          <input id="login-user" type="text" required placeholder="lakshmi / admin / doctor" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="login-pass" type="password" required placeholder="1234" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button type="submit" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg text-sm transition">
+          Sign In
+        </button>
+      </form>
+
+      <div class="border-t pt-3 space-y-2">
+        <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Quick Demo Login Buttons</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="demoFillLogin('lakshmi','1234')" class="text-xs bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 py-1.5 px-2 rounded-lg font-semibold">Patient<br/><span class="font-normal text-[10px]">lakshmi / 1234</span></button>
+          <button onclick="demoFillLogin('admin','1234')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 py-1.5 px-2 rounded-lg font-semibold">Admin<br/><span class="font-normal text-[10px]">admin / 1234</span></button>
+          <button onclick="demoFillLogin('doctor','1234')" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 py-1.5 px-2 rounded-lg font-semibold">Clinician<br/><span class="font-normal text-[10px]">doctor / 1234</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FLOATING AI ASSISTANT WIDGET ==================== -->
+  <div class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div id="ai-chat-panel" class="hidden w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden mb-3 flex flex-col" style="max-height: 460px;">
+      <div class="bg-teal-800 text-white px-4 py-3 flex items-center justify-between">
+        <div>
+          <p class="font-bold text-sm">MotherCare Assistant</p>
+          <p class="text-[10px] text-teal-100">Local Query Helper (No API Key Required)</p>
+        </div>
+        <button onclick="toggleChat()" class="text-white/80 hover:text-white font-bold text-lg leading-none">&times;</button>
+      </div>
+
+      <div id="ai-chat-messages" class="p-3 space-y-2.5 overflow-y-auto chat-scroll bg-slate-50 flex-1 text-xs" style="min-height: 220px;"></div>
+
+      <div class="px-3 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
+        <button onclick="sendQuickPrompt('Check available slots')" class="text-[11px] bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 px-2 py-1 rounded-full">Check available slots</button>
+        <button onclick="sendQuickPrompt('How to book?')" class="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded-full">How to book?</button>
+        <button onclick="sendQuickPrompt('Demo logins')" class="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded-full">Demo logins</button>
+        <button onclick="sendQuickPrompt('Emergency help')" class="text-[11px] bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded-full">Emergency help</button>
+      </div>
+
+      <form onsubmit="handleChatSubmit(event)" class="p-2.5 bg-white border-t border-slate-200 flex gap-2">
+        <input id="ai-chat-input" type="text" placeholder="Ask about slots, booking, HRP..." class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-teal-600" />
+        <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Send</button>
+      </form>
+    </div>
+
+    <button onclick="toggleChat()" class="bg-teal-700 hover:bg-teal-800 text-white rounded-full px-4 py-3 shadow-lg flex items-center gap-2 text-sm font-semibold transition">
+      <span>AI Assistant</span>
+    </button>
+  </div>
+
+  <script>
+    // ==================== STATE & DATA ====================
+    const ACCOUNTS = {
+      lakshmi: { pass: "1234", role: "PATIENT", name: "Lakshmi Priya" },
+      admin: { pass: "1234", role: "HOSPITAL_ADMIN", name: "Meenakshi S (Admin)" },
+      doctor: { pass: "1234", role: "CLINICIAN", name: "Dr. Aravind Kumar" }
+    };
+
+    const hospitals = [
+      { id: 1, name: "GH Hospital A (Poonamallee PHC)", type: "PHC", lat: 13.0473, lng: 80.0945, onlineCap: 10, booked: 10 },
+      { id: 2, name: "GH Hospital B (Avadi CHC)", type: "CHC", lat: 13.1067, lng: 80.0970, onlineCap: 14, booked: 8 },
+      { id: 3, name: "GH Hospital D (Ambattur GH)", type: "DISTRICT", lat: 13.1143, lng: 80.1548, onlineCap: 15, booked: 11 },
+      { id: 4, name: "GH Hospital C (Porur / Thiruvallur GH)", type: "UPHC", lat: 13.0382, lng: 80.1565, onlineCap: 12, booked: 5 }
+    ];
+
+    let patientState = {
+      name: "Lakshmi Priya",
+      rchId: "RCH-TN-1042",
+      flag: "STANDARD",
+      lastNote: "Baseline antenatal checkup normal."
+    };
+
+    let tickets = [
+      { ticketId: "MCF-2026-1001", hospitalId: 1, date: "2026-12-03", status: "COMPLETED" }
+    ];
+
+    let auditLogs = [
+      { time: new Date().toLocaleTimeString(), text: "System initialized with 4 participating Chennai government hospitals." }
+    ];
+
+    let currentUser = null; // { username, role, name }
+    let currentLang = "en";
+    let osmMap = null;
+    let osmMarkersLayer = null;
+
+    const I18N = {
+      en: {
+        banner: 'EMERGENCY SAFEGUARD: Bleeding, severe pain, or reduced fetal movement? Call <a href="tel:108" class="underline font-bold">108</a> or visit the nearest hospital immediately. Do NOT wait for a routine appointment slot.',
+        heroTitle: "Predictable Antenatal Checkups Across Government Hospitals",
+        heroDesc: "Check your regular government hospital first. When daily online capacity is full, discover nearby participating PHCs, CHCs, and District Hospitals with open antenatal slots—without automatic transfers.",
+        ctaBook: "Book Appointment (Patient)",
+        ctaMap: "Find Nearby Hospital",
+        ctaStaff: "Staff Login",
+        homeCardsTitle: "Participating Chennai Government Hospitals (Live Capacity)",
+        mapTitle: "Participating Government Hospitals Map (Chennai)",
+        patientBookTitle: "Book Antenatal (ANC) Appointment"
+      },
+      ta: {
+        banner: 'அவசர எச்சரிக்கை: ரத்தப்போக்கு, கடுமையான வலி அல்லது குழந்தையின் அசைவு குறைந்தால் உடனே <a href="tel:108" class="underline font-bold">108</a>-ஐ அழைக்கவும் அல்லது அருகிலுள்ள அரசு மருத்துவமனைக்குச் செல்லவும்.',
+        heroTitle: "அரசு மருத்துவமனைகளில் எளிதான கர்ப்பகால பரிசோதனைகள்",
+        heroDesc: "முதலில் உங்கள் வழக்கமான அரசு மருத்துவமனையைப் பார்க்கவும். இடமில்லையென்றால் அருகிலுள்ள அரசு மருத்துவமனைகளில் காலியிடங்களைத் தேர்ந்தெடுக்கவும்.",
+        ctaBook: "முன்பதிவு செய் (Patient)",
+        ctaMap: "அருகிலுள்ள மருத்துவமனை",
+        ctaStaff: "பணியாளர் உள்நுழைவு",
+        homeCardsTitle: "சென்னை அரசு மருத்துவமனைகள் (நேரடி காலியிடங்கள்)",
+        mapTitle: "அரசு மருத்துவமனைகள் வரைபடம் (சென்னை)",
+        patientBookTitle: "கர்ப்பகால பரிசோதனை (ANC) முன்பதிவு"
+      },
+      hi: {
+        banner: 'आपातकालीन चेतावनी: रक्तस्राव, तेज़ दर्द या बच्चे की हलचल कम होने पर तुरंत <a href="tel:108" class="underline font-bold">108</a> पर कॉल करें या नज़दीकी अस्पताल जाएँ।',
+        heroTitle: "सरकारी अस्पतालों में समय पर प्रसवपूर्व जांच (ANC)",
+        heroDesc: "पहले अपने नियमित सरकारी अस्पताल की जांच करें। यदि ऑनलाइन क्षमता भर गई हो, तो पास के सहभागी सरकारी अस्पतालों में उपलब्ध स्लॉट चुनें।",
+        ctaBook: "अपॉइंटमेंट बुक करें (Patient)",
+        ctaMap: "नज़दीकी अस्पताल खोजें",
+        ctaStaff: "स्टाफ लॉगिन",
+        homeCardsTitle: "चेन्नई के सहभागी सरकारी अस्पताल (लाइव क्षमता)",
+        mapTitle: "सरकारी अस्पताल मानचित्र (चेन्नई)",
+        patientBookTitle: "प्रसवपूर्व जांच (ANC) स्लॉट बुकिंग"
+      }
+    };
+
+    // ==================== HELPERS ====================
+    function addAudit(message) {
+      auditLogs.unshift({ time: new Date().toLocaleTimeString(), text: message });
+      renderAuditLog();
+    }
+
+    function getAvail(h) {
+      return Math.max(0, h.onlineCap - h.booked);
+    }
+
+    function getHospById(id) {
+      return hospitals.find(h => h.id === Number(id));
+    }
+
+    function changeLanguage(lang) {
+      currentLang = lang;
+      const t = I18N[lang];
+      document.getElementById("emergency-banner").innerHTML = t.banner;
+      document.getElementById("hero-title").textContent = t.heroTitle;
+      document.getElementById("hero-desc").textContent = t.heroDesc;
+      document.getElementById("cta-book").textContent = t.ctaBook;
+      document.getElementById("cta-map").textContent = t.ctaMap;
+      document.getElementById("cta-staff").textContent = t.ctaStaff;
+      document.getElementById("home-cards-title").textContent = t.homeCardsTitle;
+      document.getElementById("map-title").textContent = t.mapTitle;
+      document.getElementById("patient-book-title").textContent = t.patientBookTitle;
+    }
+
+    // ==================== NAVIGATION & AUTH ====================
+    function navigateTo(view) {
+      const sections = ["home", "map", "patient", "admin", "clinician"];
+      sections.forEach(s => document.getElementById(`view-${s}`).classList.add("hidden"));
+      document.getElementById("view-audit").classList.add("hidden");
+
+      if (view === "patient" && (!currentUser || currentUser.role !== "PATIENT")) {
+        openLoginModal("PATIENT");
+        return;
+      }
+      if (view === "admin" && (!currentUser || currentUser.role !== "HOSPITAL_ADMIN")) {
+        openLoginModal("STAFF");
+        return;
+      }
+      if (view === "clinician" && (!currentUser || currentUser.role !== "CLINICIAN")) {
+        openLoginModal("STAFF");
+        return;
+      }
+
+      document.getElementById(`view-${view}`).classList.remove("hidden");
+
+      if (view === "home") renderHomeCards();
+      if (view === "map") { renderMapView(); setTimeout(() => osmMap && osmMap.invalidateSize(), 200); }
+      if (view === "patient") renderPatientDashboard();
+      if (view === "admin") { renderAdminDashboard(); document.getElementById("view-audit").classList.remove("hidden"); renderAuditLog(); }
+      if (view === "clinician") { renderClinicianDashboard(); document.getElementById("view-audit").classList.remove("hidden"); renderAuditLog(); }
+    }
+
+    function openDashboardOrLogin() {
+      if (!currentUser) { openLoginModal(); return; }
+      if (currentUser.role === "PATIENT") navigateTo("patient");
+      else if (currentUser.role === "HOSPITAL_ADMIN") navigateTo("admin");
+      else navigateTo("clinician");
+    }
+
+    function renderAuthArea() {
+      const area = document.getElementById("auth-area");
+      const navDash = document.getElementById("nav-dashboard");
+      if (!currentUser) {
+        navDash.classList.add("hidden");
+        area.innerHTML = `<button onclick="openLoginModal()" class="bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-lg">Login</button>`;
+      } else {
+        navDash.classList.remove("hidden");
+        area.innerHTML = `
+          <span class="text-xs bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded-full font-semibold">${currentUser.name} (${currentUser.role})</span>
+          <button onclick="logout()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-lg">Logout</button>
+        `;
+      }
+    }
+
+    function openLoginModal(preset) {
+      document.getElementById("login-error").classList.add("hidden");
+      document.getElementById("login-modal").classList.remove("hidden");
+      if (preset === "PATIENT") {
+        document.getElementById("login-user").value = "lakshmi";
+        document.getElementById("login-pass").value = "1234";
+      } else if (preset === "STAFF") {
+        document.getElementById("login-user").value = "";
+        document.getElementById("login-pass").value = "";
+      }
+    }
+
+    function closeLoginModal() {
+      document.getElementById("login-modal").classList.add("hidden");
+    }
+
+    function demoFillLogin(u, p) {
+      document.getElementById("login-user").value = u;
+      document.getElementById("login-pass").value = p;
+    }
+
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      const u = document.getElementById("login-user").value.trim().toLowerCase();
+      const p = document.getElementById("login-pass").value.trim();
+      const acc = ACCOUNTS[u];
+      if (!acc || acc.pass !== p) {
+        const err = document.getElementById("login-error");
+        err.textContent = "Invalid credentials. Use demo logins: lakshmi/1234, admin/1234, or doctor/1234.";
+        err.classList.remove("hidden");
+        return;
+      }
+      currentUser = { username: u, role: acc.role, name: acc.name };
+      addAudit(`LOGIN: ${acc.name} signed in as ${acc.role}.`);
+      closeLoginModal();
+      renderAuthArea();
+      openDashboardOrLogin();
+    }
+
+    function logout() {
+      if (currentUser) addAudit(`LOGOUT: ${currentUser.name} (${currentUser.role}) signed out.`);
+      currentUser = null;
+      renderAuthArea();
+      navigateTo("home");
+    }
+
+    // ==================== HOME CARDS ====================
+    function renderHomeCards() {
+      const container = document.getElementById("home-hospital-cards");
+      container.innerHTML = hospitals.map(h => {
+        const avail = getAvail(h);
+        const isFull = avail === 0;
+        return `
+          <div class="bg-white border ${isFull ? 'border-amber-300' : 'border-slate-200'} rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">${h.type}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isFull ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}">
+                  ${isFull ? 'FULL' : `${avail} Open`}
+                </span>
+              </div>
+              <h4 class="font-bold text-sm text-slate-900 leading-snug">${h.name}</h4>
+              <p class="text-xs text-slate-500 mt-1">Online Cap: <strong>${h.booked} / ${h.onlineCap}</strong> booked</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="selectHospitalFromMap(${h.id})" class="flex-1 text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white py-1.5 rounded-lg">Book</button>
+              <button onclick="navigateTo('map')" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg">Map</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ==================== MAP VIEW (Leaflet + Google Maps Toggle) ====================
+    function setMapMode(mode) {
+      const isOsm = mode === "osm";
+      document.getElementById("osm-container").classList.toggle("hidden", !isOsm);
+      document.getElementById("gmap-container").classList.toggle("hidden", isOsm);
+      document.getElementById("btn-osm-toggle").className = isOsm
+        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-teal-700 text-white"
+        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200";
+      document.getElementById("btn-gmap-toggle").className = !isOsm
+        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-teal-700 text-white"
+        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-200";
+      if (isOsm && osmMap) setTimeout(() => osmMap.invalidateSize(), 150);
+    }
+
+    function renderMapView() {
+      if (!osmMap) {
+        osmMap = L.map("osm-map").setView([13.076, 80.125], 12);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(osmMap);
+        osmMarkersLayer = L.layerGroup().addTo(osmMap);
+      }
+      osmMarkersLayer.clearLayers();
+
+      hospitals.forEach(h => {
+        const avail = getAvail(h);
+        const color = avail === 0 ? "#dc2626" : "#0f766e";
+        const icon = L.divIcon({
+          className: "",
+          html: `<div style="background:${color};width:20px;height:20px;border-radius:9999px;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div>`,
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+        const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}`;
+        const popupHtml = `
+          <div style="font-size:12px;min-width:190px;line-height:1.4">
+            <strong>${h.name}</strong><br/>
+            <span>Available: <strong style="color:${avail === 0 ? '#dc2626' : '#047857'}">${avail}</strong> / ${h.onlineCap} cap</span><br/>
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px">
+              <button onclick="selectHospitalFromMap(${h.id})" style="background:#0f766e;color:white;border:none;padding:5px 8px;border-radius:6px;cursor:pointer;font-weight:600">Select for Booking</button>
+              <a href="${dirUrl}" target="_blank" rel="noopener" style="text-align:center;color:#0369a1;text-decoration:underline;font-weight:600">Open Directions in Google Maps</a>
+            </div>
+          </div>
+        `;
+        L.marker([h.lat, h.lng], { icon }).addTo(osmMarkersLayer).bindPopup(popupHtml);
+      });
+
+      document.getElementById("map-hospital-list").innerHTML = hospitals.map(h => {
+        const avail = getAvail(h);
+        return `
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50 flex flex-col justify-between gap-2">
+            <div>
+              <p class="font-bold text-xs text-slate-900">${h.name}</p>
+              <p class="text-[11px] text-slate-600">${avail} open / ${h.onlineCap} cap</p>
+            </div>
+            <button onclick="selectHospitalFromMap(${h.id})" class="text-[11px] font-semibold bg-teal-700 text-white py-1.5 rounded-lg">Select for Booking</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectHospitalFromMap(hospitalId) {
+      if (!currentUser || currentUser.role !== "PATIENT") {
+        openLoginModal("PATIENT");
+        return;
+      }
+      navigateTo("patient");
+      document.getElementById("book-hospital").value = String(hospitalId);
+    }
+
+    // ==================== PATIENT DASHBOARD ====================
+    function renderPatientDashboard() {
+      const badge = document.getElementById("patient-flag-badge");
+      if (patientState.flag === "HIGH-RISK") {
+        badge.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200";
+        badge.textContent = "HIGH-RISK";
+      } else {
+        badge.className = "inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200";
+        badge.textContent = "STANDARD";
+      }
+
+      const sel = document.getElementById("book-hospital");
+      const currentVal = sel.value;
+      sel.innerHTML = hospitals.map(h => {
+        const avail = getAvail(h);
+        return `<option value="${h.id}">${h.name} — ${avail === 0 ? 'FULL (0 open)' : `${avail} open / ${h.onlineCap} cap`}</option>`;
+      }).join("");
+      if (currentVal) sel.value = currentVal;
+
+      const dateInput = document.getElementById("book-date");
+      if (!dateInput.value) dateInput.value = "2026-12-31";
+
+      document.getElementById("patient-tickets").innerHTML = tickets.map(t => {
+        const h = getHospById(t.hospitalId);
+        return `
+          <div class="border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+            <div>
+              <span class="font-mono font-bold text-teal-800">${t.ticketId}</span>
+              <span class="text-slate-700 font-medium"> &bull; ${h ? h.name : 'Hospital'}</span>
+              <div class="text-xs text-slate-500">Date: ${t.date}</div>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${t.status === 'CONFIRMED' ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-700'}">${t.status}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function confirmBooking() {
+      const hospitalId = Number(document.getElementById("book-hospital").value);
+      const date = document.getElementById("book-date").value;
+      const hosp = getHospById(hospitalId);
+      const fb = document.getElementById("booking-feedback");
+      fb.classList.remove("hidden");
+
+      if (!date) {
+        fb.className = "p-3 rounded-lg text-sm font-medium bg-red-50 border border-red-200 text-red-800";
+        fb.textContent = "Please choose an appointment date.";
+        return;
+      }
+      if (getAvail(hosp) <= 0) {
+        fb.className = "p-3 rounded-lg text-sm font-medium bg-amber-50 border border-amber-300 text-amber-900";
+        fb.textContent = `${hosp.name} is currently FULL (${hosp.booked}/${hosp.onlineCap}). Please select another participating government hospital with open slots.`;
+        return;
+      }
+
+      hosp.booked += 1;
+      const ticketId = `MCF-2026-${1010 + tickets.length}`;
+      tickets.unshift({ ticketId, hospitalId: hosp.id, date, status: "CONFIRMED" });
+      addAudit(`BOOKING: ${patientState.name} booked ${ticketId} at ${hosp.name} for ${date}.`);
+
+      fb.className = "p-3 rounded-lg text-sm font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
+      fb.textContent = `Appointment Confirmed! Ticket ID: ${ticketId} at ${hosp.name} on ${date}.`;
+      renderPatientDashboard();
+      renderHomeCards();
+    }
+
+    // ==================== ADMIN DASHBOARD ====================
+    function renderAdminDashboard() {
+      document.getElementById("admin-cap-table").innerHTML = hospitals.map(h => `
+        <tr class="border-b border-slate-200">
+          <td class="p-3 font-medium text-slate-900">${h.name}</td>
+          <td class="p-3 text-xs">${h.type}</td>
+          <td class="p-3 font-semibold">${h.booked}</td>
+          <td class="p-3 font-semibold ${getAvail(h) === 0 ? 'text-red-600' : 'text-emerald-700'}">${getAvail(h)}</td>
+          <td class="p-3 font-bold">${h.onlineCap}</td>
+          <td class="p-3 flex items-center gap-2">
+            <input id="cap-input-${h.id}" type="number" value="${h.onlineCap}" min="0" class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-xs" />
+            <button onclick="updateHospitalCap(${h.id})" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold px-3 py-1 rounded-lg">Save</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function updateHospitalCap(id) {
+      const hosp = getHospById(id);
+      const val = Number(document.getElementById(`cap-input-${id}`).value);
+      const fb = document.getElementById("admin-feedback");
+      fb.classList.remove("hidden");
+
+      if (isNaN(val) || val < hosp.booked) {
+        fb.className = "p-3 rounded-lg text-sm font-medium bg-red-50 border border-red-200 text-red-800";
+        fb.textContent = `Validation Error: Cannot lower ${hosp.name} online cap (${val}) below already booked slots (${hosp.booked}).`;
+        return;
+      }
+      const oldCap = hosp.onlineCap;
+      hosp.onlineCap = val;
+      addAudit(`CAPACITY: ${currentUser.name} updated ${hosp.name} cap from ${oldCap} to ${val}.`);
+      fb.className = "p-3 rounded-lg text-sm font-medium bg-emerald-50 border border-emerald-200 text-emerald-800";
+      fb.textContent = `Updated ${hosp.name} daily online capacity cap to ${val}.`;
+      renderAdminDashboard();
+      renderHomeCards();
+    }
+
+    // ==================== CLINICIAN DASHBOARD ====================
+    function renderClinicianDashboard() {
+      document.getElementById("clinician-current-flag").textContent = patientState.flag;
+      document.getElementById("clinician-last-note").textContent = `Last clinical note: "${patientState.lastNote}"`;
+      const pill = document.getElementById("clinician-flag-pill");
+      if (patientState.flag === "HIGH-RISK") {
+        pill.className = "px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200";
+        pill.textContent = "HIGH-RISK";
+      } else {
+        pill.className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200";
+        pill.textContent = "STANDARD";
+      }
+    }
+
+    function togglePatientRiskFlag() {
+      const warn = document.getElementById("clinician-warning");
+      const succ = document.getElementById("clinician-success");
+      warn.classList.add("hidden");
+      succ.classList.add("hidden");
+
+      const note = document.getElementById("clinical-note-input").value.trim();
+      if (!note) {
+        warn.textContent = "Mandatory Clinical Note Required: You must enter a brief clinical justification before changing a patient's risk flag.";
+        warn.classList.remove("hidden");
+        return;
+      }
+      const oldFlag = patientState.flag;
+      patientState.flag = oldFlag === "STANDARD" ? "HIGH-RISK" : "STANDARD";
+      patientState.lastNote = note;
+      document.getElementById("clinical-note-input").value = "";
+      addAudit(`RISK FLAG: ${currentUser.name} changed ${patientState.name} from ${oldFlag} to ${patientState.flag} — Note: "${note}"`);
+      succ.textContent = `Flag updated to ${patientState.flag} and logged in the System Audit Log.`;
+      succ.classList.remove("hidden");
+      renderClinicianDashboard();
+    }
+
+    // ==================== AUDIT LOG ====================
+    function renderAuditLog() {
+      document.getElementById("audit-log-list").innerHTML = auditLogs.map(l => `
+        <div class="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
+          <span class="font-mono text-slate-400 mr-2">[${l.time}]</span>
+          <span class="text-slate-800">${l.text}</span>
+        </div>
+      `).join("");
+    }
+
+    // ==================== LOCAL AI ASSISTANT WIDGET ====================
+    let chatOpen = false;
+    let chatInitialized = false;
+
+    function toggleChat() {
+      chatOpen = !chatOpen;
+      document.getElementById("ai-chat-panel").classList.toggle("hidden", !chatOpen);
+      if (chatOpen && !chatInitialized) {
+        chatInitialized = true;
+        appendChatMessage("bot", "Hi! I am the MotherCare Flow local assistant. Ask me about available hospital slots, how to book, demo logins, the HRP flag, or 108 emergency guidance.");
+      }
+    }
+
+    function appendChatMessage(sender, text) {
+      const box = document.getElementById("ai-chat-messages");
+      const div = document.createElement("div");
+      div.className = sender === "user"
+        ? "bg-teal-700 text-white rounded-xl rounded-br-none px-3 py-2 ml-8"
+        : "bg-white border border-slate-200 text-slate-800 rounded-xl rounded-bl-none px-3 py-2 mr-6 shadow-xs";
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendQuickPrompt(prompt) {
+      appendChatMessage("user", prompt);
+      appendChatMessage("bot", getLocalAssistantReply(prompt));
+    }
+
+    function handleChatSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById("ai-chat-input");
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      appendChatMessage("user", q);
+      appendChatMessage("bot", getLocalAssistantReply(q));
+    }
+
+    function getLocalAssistantReply(raw) {
+      const q = raw.toLowerCase();
+      if (q.includes("emergency") || q.includes("bleed") || q.includes("pain") || q.includes("108") || q.includes("urgent")) {
+        return "If you experience bleeding, severe abdominal pain, severe headache, or reduced fetal movement, call 108 immediately or go directly to the nearest hospital. Do NOT wait for a routine appointment slot.";
+      }
+      if (q.includes("slot") || q.includes("available") || q.includes("open") || q.includes("full") || q.includes("hospital")) {
+        const lines = hospitals.map(h => {
+          const av = getAvail(h);
+          return `${h.name}: ${av === 0 ? "FULL" : av + " open"} (${h.booked}/${h.onlineCap})`;
+        });
+        return "Live hospital availability right now: " + lines.join(" | ");
+      }
+      if (q.includes("book") || q.includes("ticket") || q.includes("appointment")) {
+        return "To book: 1) Click 'Book Appointment (Patient)' and sign in with lakshmi / 1234. 2) Select a participating government hospital with open slots and pick a date. 3) Click 'Confirm & Generate Ticket' to receive your Ticket ID (e.g., MCF-2026-1012).";
+      }
+      if (q.includes("login") || q.includes("demo") || q.includes("role") || q.includes("password") || q.includes("admin") || q.includes("doctor")) {
+        return "Demo logins — Patient: lakshmi / 1234 | Hospital Admin: admin / 1234 | Clinician: doctor / 1234. Click 'Login' in the top bar or use the Quick Demo Login buttons.";
+      }
+      if (q.includes("risk") || q.includes("hrp") || q.includes("flag") || q.includes("ai")) {
+        return "MotherCare Flow uses ZERO AI diagnosis. Only a logged-in CLINICIAN (doctor / 1234) can toggle a patient's flag between STANDARD and HIGH-RISK, and a mandatory clinical note is required every time.";
+      }
+      return "I can help with: live available slots, how to book an appointment, demo login credentials, how the clinician HRP risk flag works, or 108 emergency guidance. Try clicking a quick prompt chip below!";
+    }
+
+    // ==================== INITIALIZE ====================
+    renderAuthArea();
+    renderHomeCards();
+    renderAuditLog();
+  </script>
+</body>
+</html>
